@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DualTube Keep-Alive</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0f1117;color:#f4f6fb}main{max-width:900px;margin:auto;padding:14px;display:grid;gap:14px}.card{background:#171a23;border:1px solid #303545;border-radius:18px;padding:16px}h1{font-size:2.3rem;margin:0 0 8px}.muted{color:#aeb6c8;line-height:1.45}button,input,select{font:inherit}button{border:0;border-radius:14px;padding:14px 16px;background:#7dd3fc;color:#07131b;font-weight:900}button.secondary{background:#242938;color:#f4f6fb;border:1px solid #3a4053}.row{display:flex;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:grid;gap:8px;color:#c4cbda;font-weight:700}input[type=text],select{width:100%;padding:12px;border-radius:12px;border:1px solid #3a4053;background:#0b0d13;color:#f4f6fb}input[type=range]{width:100%}.player{aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}.player iframe{width:100%;height:100%;border:0}.status{display:inline-flex;gap:8px;align-items:center;padding:8px 10px;border-radius:999px;background:#252b3b;color:#fca5a5;font-weight:800}.status.on{color:#86efac}.dot{width:10px;height:10px;border-radius:50%;background:currentColor;box-shadow:0 0 16px currentColor}@media(max-width:700px){.grid{grid-template-columns:1fr}h1{font-size:2rem}}
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>DualTube</h1>
+    <p class="muted">A YouTube player plus a tiny generated keep-alive sound, so Bluetooth headphones do not go idle during audiobook silences.</p>
+    <div id="status" class="status"><span class="dot"></span><span id="statusText">keep-alive off</span></div>
+  </section>
+
+  <section class="card">
+    <label>YouTube URL or video ID
+      <input id="url" type="text" value="https://youtu.be/vCRtN3u7yDk?si=kQhE17rtQ3AmNv3g">
+    </label>
+    <p class="muted">Load the audiobook, tap Start keep-alive once, then play the YouTube video.</p>
+    <div class="row">
+      <button id="load">Load video</button>
+      <button id="start" class="secondary">Start keep-alive</button>
+    </div>
+  </section>
+
+  <section class="card"><div class="player"><iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div></section>
+
+  <section class="card grid">
+    <label>Keep-alive type
+      <select id="mode"><option value="tone" selected>Very low tone</option><option value="noise">Soft noise floor</option></select>
+    </label>
+    <label>Tone frequency
+      <select id="freq"><option>18</option><option selected>22</option><option>30</option><option>60</option><option>120</option></select>
+    </label>
+    <label style="grid-column:1/-1">Keep-alive volume: <span id="volText">7%</span>
+      <input id="vol" type="range" min="0" max="100" value="7">
+    </label>
+    <p class="muted" style="grid-column:1/-1">Start at 7%. If you can hear it, lower it. If sentences still clip, raise it slightly.</p>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const yt=$('yt'), url=$('url'), load=$('load'), start=$('start'), vol=$('vol'), volText=$('volText'), status=$('status'), statusText=$('statusText'), mode=$('mode'), freq=$('freq');
+let ctx,gain,osc,noise,buffer,running=false;
+function idFrom(s){s=s.trim(); if(/^[\w-]{11}$/.test(s))return s; try{let u=new URL(s); if(u.hostname.includes('youtu.be'))return u.pathname.slice(1,12); let v=u.searchParams.get('v'); if(v)return v.slice(0,11); let m=u.pathname.match(/\/embed\/([\w-]{11})/); if(m)return m[1];}catch(e){} return 'vCRtN3u7yDk'}
+function loadVideo(){yt.src='https://www.youtube.com/embed/'+idFrom(url.value)+'?playsinline=1&rel=0'}
+function amp(){let p=Number(vol.value)/100; return p*p*0.12}
+function setStatus(on){status.classList.toggle('on',on); statusText.textContent=on?'keep-alive on':'keep-alive off'; start.textContent=on?'Stop keep-alive':'Start keep-alive'}
+function stopNodes(){try{osc&&osc.stop()}catch(e){} try{noise&&noise.stop()}catch(e){} osc=null; noise=null}
+function makeBuffer(){let b=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=b.getChannelData(0),last=0; for(let i=0;i<d.length;i++){last=(last+0.02*(Math.random()*2-1))/1.02; d[i]=last*3.5} return b}
+function startSource(){stopNodes(); if(mode.value==='noise'){if(!buffer)buffer=makeBuffer(); noise=ctx.createBufferSource(); noise.buffer=buffer; noise.loop=true; noise.connect(gain); noise.start()} else {osc=ctx.createOscillator(); osc.type='sine'; osc.frequency.value=Number(freq.value); osc.connect(gain); osc.start()}}
+async function toggle(){if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)(); gain=ctx.createGain(); gain.connect(ctx.destination)} if(!running){await ctx.resume(); gain.gain.value=amp(); startSource(); running=true; setStatus(true)} else {stopNodes(); running=false; setStatus(false)}}
+load.onclick=loadVideo; start.onclick=toggle; vol.oninput=()=>{volText.textContent=vol.value+'%'; if(gain)gain.gain.value=amp()}; mode.onchange=()=>{if(running)startSource()}; freq.onchange=()=>{if(osc)osc.frequency.value=Number(freq.value)}; loadVideo();
+</script>
+</body>
+</html>
